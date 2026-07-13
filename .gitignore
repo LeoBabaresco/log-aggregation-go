@@ -1,0 +1,27 @@
+# Arquivos de log gerados automaticamente pelo GenerateMockFiles
+logs/
+
+# Binários compilados
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+gfo
+gfo.exe
+
+# Arquivos de teste e cobertura
+*.test
+*.out
+
+# Dependências (se um dia usar módulos vendorizados)
+vendor/
+
+# Arquivos específicos do Windows
+Thumbs.db
+desktop.ini
+
+# Arquivos específicos de editores
+.vscode/
+.idea/
+*.swp
