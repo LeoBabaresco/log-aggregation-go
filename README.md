@@ -42,7 +42,29 @@ fatal error: concurrent map read and map write
 
 Isso acontece porque `map`s em Go não são seguros para escrita concorrente, e um `contador++` não é uma operação atômica (é ler → somar → escrever em 3 passos). Sem sincronização, duas goroutines podem se sobrepor nesse processo e corromper o resultado — ou derrubar o processo inteiro.
 
-## 🛠️ Conceitos Aplicados
+## ✅ Suíte de Testes Automatizados
+
+Depois que o código foi para produção, um "pequeno ajuste de performance" no `ProcessPipeline` reintroduziu uma race condition que corrompeu relatórios por um dia inteiro — e ninguém percebeu, porque não havia testes automatizados. Esta suíte existe para que isso nunca mais aconteça.
+
+| Arquivo | Cobre |
+|---|---|
+| `main_test.go` | Testes unitários do `Report` (`AddEvent`/`AddError`), teste de stress com **1.000 goroutines** validando `AddEventSafe`/`AddErrorSafe`, e table-driven tests para o parsing de logs (JSON válido, malformado, arquivos vazios/inexistentes, múltiplos arquivos) |
+| `processing_test.go` | Testes de integração das versões `ProcessConcurrentMutex` e `ProcessPipeline` (variando número de workers), casos de borda (mais workers que arquivos, lista vazia) e um teste de consistência que roda a mesma entrada nas 3 versões seguras e garante que todas concordam |
+| `racedemo_test.go` | Teste isolado (build tag `racedemo`) que dispara a *data race* real do `ProcessConcurrentNaive` — prova visual do bug, propositalmente fora da suíte padrão para não quebrar o `go test -race` do dia a dia |
+
+**Rodar a suíte normal (deve passar 100%, inclusive com o Race Detector):**
+
+```bash
+go test -race -cover ./...
+```
+
+**Ver a data race do `ProcessConcurrentNaive` acontecendo de propósito** (espera-se `FAIL` com `WARNING: DATA RACE` — isso é o comportamento esperado, não um bug):
+
+```bash
+go test -race -tags racedemo -run TestProcessConcurrentNaive_RaceDemo -v ./...
+```
+
+
 
 - **Goroutines & `sync.WaitGroup`** — paralelismo controlado com ciclo de vida limpo
 - **Race Conditions** — identificação e prova formal via `-race`
@@ -61,13 +83,16 @@ go run -race .         # execução com detector de race conditions
 
 ```
 .
-├── main.go        # orquestra a geração de dados e executa as 4 abordagens
-├── models.go       # structs Event, Report, ProcessResult
-├── generator.go    # gera arquivos de log mock para teste
-├── sequential.go   # Parte 1 — baseline síncrona
-├── naive.go        # Parte 2 — concorrência sem proteção (data race proposital)
-├── mutex.go        # Parte 3 — concorrência protegida por Mutex
-└── pipeline.go      # Parte 4 — Worker Pool + Channels (Fan-Out/Fan-In)
+├── main.go             # orquestra a geração de dados e executa as 4 abordagens
+├── models.go           # structs Event, Report, ProcessResult
+├── generator.go        # gera arquivos de log mock para teste
+├── sequential.go       # Parte 1 — baseline síncrona
+├── native.go           # Parte 2 — concorrência sem proteção (data race proposital)
+├── mutex.go            # Parte 3 — concorrência protegida por Mutex
+├── pipeline.go         # Parte 4 — Worker Pool + Channels (Fan-Out/Fan-In)
+├── main_test.go         # testes unitários do Report + table-driven tests de parsing
+├── processing_test.go   # testes de integração das versões Mutex e Pipeline
+└── racedemo_test.go     # (build tag racedemo) demonstração isolada da data race
 ```
 
 ---
